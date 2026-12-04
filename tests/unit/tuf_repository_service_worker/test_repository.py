@@ -3173,6 +3173,19 @@ class TestMetadataRepository:
         ]
         assert test_repo._update_timestamp.calls == [pretend.call("version")]
 
+    def test__run_force_online_metadata_update_offline_role_only(
+        self, test_repo
+    ):
+        test_repo._update_snapshot = pretend.call_recorder(lambda **kw: None)
+        test_repo._update_timestamp = pretend.call_recorder(lambda a: None)
+
+        result = test_repo._run_force_online_metadata_update(["foo"])
+        assert result == ["foo"]
+        assert test_repo._update_snapshot.calls == [
+            pretend.call(target_roles=["foo"])
+        ]
+        assert test_repo._update_timestamp.calls == []
+
     def test__run_force_online_metadata_update_bins(
         self, test_repo, monkeypatch
     ):
