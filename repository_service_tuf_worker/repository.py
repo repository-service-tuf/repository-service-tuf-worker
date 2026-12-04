@@ -1971,11 +1971,17 @@ class MetadataRepository:
                 roles_diff += [Targets.type]
 
             if delegated_roles == [Roles.BINS.value]:
-                self._update_timestamp(self._update_snapshot(bump_all=True))
+                snapshot_version = self._update_snapshot(bump_all=True)
             else:
-                self._update_timestamp(
-                    self._update_snapshot(target_roles=delegated_roles)
+                snapshot_version = self._update_snapshot(
+                    target_roles=delegated_roles
                 )
+
+            if snapshot_version is None and Targets.type not in roles:
+                # offline key roles wait for signatures, nothing to publish
+                roles_diff = []
+            else:
+                self._update_timestamp(snapshot_version)
 
             roles_diff += [*delegated_roles]
 
