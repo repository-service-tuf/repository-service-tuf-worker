@@ -208,10 +208,16 @@ class TestCrud:
         assert mocked_db.query.calls == [pretend.call("bins-0")]
         assert mocked_all.all.calls == [pretend.call()]
 
-    def test_read_roles_joint_files(self):
-        crud.models.RSTUFTargetRoles = pretend.stub(
-            rolename=pretend.stub(in_=pretend.call_recorder(lambda *a: True)),
-            active=True,
+    def test_read_roles_joint_files(self, monkeypatch):
+        monkeypatch.setattr(
+            crud.models,
+            "RSTUFTargetRoles",
+            pretend.stub(
+                rolename=pretend.stub(
+                    in_=pretend.call_recorder(lambda *a: True)
+                ),
+                active=True,
+            ),
         )
         mocked_all = pretend.stub(
             all=pretend.call_recorder(lambda: [crud.models.RSTUFTargetRoles])
@@ -241,10 +247,11 @@ class TestCrud:
         ]
         assert mocked_all.all.calls == [pretend.call()]
 
-    def test_read_role_joint_files(self):
-        crud.models.RSTUFTargetRoles = pretend.stub(
-            rolename="bins-0",
-            active=True,
+    def test_read_role_joint_files(self, monkeypatch):
+        monkeypatch.setattr(
+            crud.models,
+            "RSTUFTargetRoles",
+            pretend.stub(rolename="bins-0", active=True),
         )
         mocked_one = pretend.stub(
             one=pretend.call_recorder(lambda: crud.models.RSTUFTargetRoles)
