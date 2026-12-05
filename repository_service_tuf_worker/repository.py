@@ -501,19 +501,19 @@ class MetadataRepository:
         bump_all: Optional[bool] = False,
         only_target: Optional[bool] = False,
         only_snapshot: Optional[bool] = False,
-    ) -> int:
+    ) -> Optional[int]:
         """
         Loads 'snapshot', updates meta info when 'target_roles' role names are
         given, bumps version and expiration, signs and persists.
-        Returns the new snapshot version.
+        Returns the new snapshot version if a snapshot entry was updated.
 
         Args:
             target_roles: List of roles to bump. If provided, 'bump_all' arg
                 will NOT be taken into account.
             bump_all: Wheter to bump all delegated target roles. If provided,
                 then 'target_roles' arg is NOT taken into acount.
-            only_target: Updates only Targets role in the Snapshot Meta.
-                It doesn't Bump and Persist Targets.
+            only_target: Records the latest Targets version in the snapshot
+                without bumping Targets itself.
             only_snapshot: Bump and Persist Snapshot Role only.
         """
         snapshot: Metadata[Snapshot] = self._storage_load_snapshot()
@@ -523,6 +523,7 @@ class MetadataRepository:
         )
 
         snapshot_meta_updated = False
+        published_roles: Dict[str, Tuple[datetime, int]] = {}
 
         db_target_roles: List[targets_models.RSTUFTargetRoles] = []
         if target_roles or bump_all:
@@ -535,7 +536,6 @@ class MetadataRepository:
             else:
                 raise ValueError("'bump_all' or 'target_roles")
 
-            snapshot_meta_updated = False
             for db_role in db_target_roles:
                 rolename = db_role.rolename
                 try:
@@ -596,6 +596,10 @@ class MetadataRepository:
                         delegation, delegation_name, persist=False
                     )
                     self._persist(delegation, rolename)
+                    published_roles[rolename] = (
+                        delegation.signed.expires,
+                        delegation.signed.version,
+                    )
                     snapshot.signed.meta[f"{rolename}.json"] = MetaFile(
                         version=delegation.signed.version
                     )
@@ -634,9 +638,9 @@ class MetadataRepository:
             self._bump_and_persist(snapshot, Snapshot.type)
             logging.debug("Bumped version of 'Snapshot' role")
 
-        if len(db_target_roles) > 0 and snapshot_meta_updated:
-            targets_crud.update_roles_version(
-                self._db, [int(db_role.id) for db_role in db_target_roles]
+        if published_roles:
+            targets_crud.update_roles_expire_version_by_rolenames(
+                self._db, published_roles
             )
 
         if snapshot_meta_updated:
@@ -1964,26 +1968,25 @@ class MetadataRepository:
             delegated_roles = [r for r in roles if not Roles.is_role(r)]
 
         if Targets.type in roles or len(delegated_roles) > 0:
-            roles_diff = [Snapshot.type, Timestamp.type]
-            if Targets.type in roles:
+            only_target = Targets.type in roles
+            if only_target:
                 targets = self._storage_load_targets()
                 self._bump_and_persist(targets, Targets.type)
                 roles_diff += [Targets.type]
 
             # The snapshot must name the targets version bumped above.
-            only_target = Targets.type in roles
             if delegated_roles == [Roles.BINS.value]:
-                self._update_timestamp(
-                    self._update_snapshot(
-                        bump_all=True, only_target=only_target
-                    )
+                snapshot_version = self._update_snapshot(
+                    bump_all=True, only_target=only_target
                 )
             else:
-                self._update_timestamp(
-                    self._update_snapshot(
-                        target_roles=delegated_roles, only_target=only_target
-                    )
+                snapshot_version = self._update_snapshot(
+                    target_roles=delegated_roles, only_target=only_target
                 )
+
+            if snapshot_version is not None:
+                self._update_timestamp(snapshot_version)
+                roles_diff = [Snapshot.type, Timestamp.type, *roles_diff]
 
             roles_diff += [*delegated_roles]
 
@@ -2522,9 +2525,19 @@ class MetadataRepository:
             snapshot.signed.meta[f"{rolename}.json"] = MetaFile(
                 version=metadata.signed.version,
             )
+            self._persist(metadata, rolename)
             self._bump_and_persist(snapshot, Snapshot.type)
             self._update_timestamp(snapshot.signed.version)
-            self._persist(metadata, rolename)
+            if rolename != Targets.type:
+                targets_crud.update_roles_expire_version_by_rolenames(
+                    self._db,
+                    {
+                        rolename: (
+                            metadata.signed.expires,
+                            metadata.signed.version,
+                        )
+                    },
+                )
             self.write_repository_settings(f"{rolename.upper()}_SIGNING", None)
             return _result(True, update=f"Role {rolename} signing complete")
 

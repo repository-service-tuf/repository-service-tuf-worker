@@ -13,6 +13,9 @@ import pytest
 from celery.exceptions import ChordError
 from celery.result import states
 from securesystemslib.exceptions import StorageError
+from securesystemslib.signer import CryptoSigner
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 from tuf.api.metadata import (
     DelegatedRole,
     Delegations,
@@ -26,7 +29,8 @@ from tuf.api.metadata import (
 
 from repository_service_tuf_worker import Dynaconf, repository
 from repository_service_tuf_worker.models import targets_schema
-from repository_service_tuf_worker.models.targets import crud
+from repository_service_tuf_worker.models.targets import Base, crud, models
+from repository_service_tuf_worker.services.storage.local import LocalStorage
 
 REPOSITORY_PATH = "repository_service_tuf_worker.repository"
 
@@ -726,6 +730,99 @@ class TestMetadataRepository:
             pretend.call(repository.Roles.TARGETS.value),
         ]
         assert test_repo._bump_and_persist.calls == []
+
+    def test_force_targets_and_offline_delegation_until_signed(
+        self, test_repo, monkeypatch, tmp_path
+    ):
+        online = CryptoSigner.generate_ed25519()
+        offline = CryptoSigner.generate_ed25519()
+        offline_key = offline.public_key
+        delegations = Delegations(
+            {offline_key.keyid: offline_key},
+            {
+                "offline": DelegatedRole(
+                    "offline", [offline_key.keyid], 1, False, paths=["*"]
+                )
+            },
+        )
+        storage = LocalStorage(str(tmp_path))
+        settings = {
+            "BOOTSTRAP": "finished",
+            "ONLINE_KEY": dict(
+                online.public_key.to_dict(), keyid=online.public_key.keyid
+            ),
+        }
+        monkeypatch.setattr(
+            repository,
+            "get_repository_settings",
+            lambda: pretend.stub(get_fresh=lambda key: settings.get(key, 1)),
+        )
+        test_repo._storage_backend = storage
+        test_repo._signer_store = pretend.stub(get=lambda key: online)
+        test_repo._get_fresh_as_plain = lambda key: deepcopy(settings.get(key))
+        test_repo.write_repository_settings = settings.__setitem__
+
+        for rolename, signed, signer in (
+            ("targets", Targets(delegations=delegations), online),
+            ("offline", Targets(), offline),
+            (
+                "snapshot",
+                Snapshot(
+                    meta={
+                        "targets.json": MetaFile(1),
+                        "offline.json": MetaFile(1),
+                    }
+                ),
+                online,
+            ),
+            ("timestamp", Timestamp(snapshot_meta=MetaFile(1)), online),
+        ):
+            metadata = Metadata(signed)
+            metadata.sign(signer)
+            test_repo._persist(metadata, rolename)
+
+        engine = create_engine("sqlite://")
+        Base.metadata.create_all(engine)
+        with Session(engine) as db:
+            test_repo._db = db
+            role = models.RSTUFTargetRoles(
+                rolename="offline",
+                version=1,
+                expires=storage.get("offline").signed.expires,
+            )
+            db.add(role)
+            db.commit()
+
+            for _ in range(2):
+                test_repo._run_force_online_metadata_update(
+                    ["targets", "offline"]
+                )
+            snapshot = storage.get("snapshot").signed
+            assert snapshot.meta["targets.json"].version == 3
+            assert snapshot.meta["offline.json"].version == 1
+            assert storage.get("timestamp").signed.snapshot_meta.version == 3
+            assert role.version == 1
+
+            pending = Metadata.from_dict(deepcopy(settings["OFFLINE_SIGNING"]))
+            assert pending.signed.version == 2
+            result = test_repo.sign_metadata(
+                {
+                    "role": "offline",
+                    "signature": pending.sign(offline).to_dict(),
+                }
+            )
+            assert result["status"]
+            assert role.version == storage.get("offline").signed.version == 2
+            assert (
+                storage.get("snapshot").signed.meta["offline.json"].version
+                == 2
+            )
+            assert (
+                test_repo.update_targets_delegated_role("offline")["offline"][
+                    "version"
+                ]
+                == 3
+            )
 
     def test__update_targets_delegations_key_bins(
         self, test_repo, monkeypatch
@@ -3172,6 +3269,20 @@ class TestMetadataRepository:
             pretend.call(target_roles=["foo", "bar"], only_target=True)
         ]
         assert test_repo._update_timestamp.calls == [pretend.call("version")]
+
+    def test__run_force_online_metadata_update_offline_role_only(
+        self, test_repo
+    ):
+        test_repo._update_snapshot = pretend.call_recorder(lambda **kw: None)
+        test_repo._update_timestamp = pretend.call_recorder(lambda a: None)
+
+        result = test_repo._run_force_online_metadata_update(["foo"])
+
+        assert result == ["foo"]
+        assert test_repo._update_snapshot.calls == [
+            pretend.call(target_roles=["foo"], only_target=False)
+        ]
+        assert test_repo._update_timestamp.calls == []
 
     def test__run_force_online_metadata_update_bins(
         self, test_repo, monkeypatch
