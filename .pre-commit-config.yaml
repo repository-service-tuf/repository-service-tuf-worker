@@ -30,12 +30,3 @@ repos:
   - id: bandit
     args: ["-r", "tuf_repository_service_worker"]
     exclude: tests.
-- repo: local
-  hooks:
-    - id: tox-precommit
-      name: run pre-commit version check from tox
-      description: Checks if `pre-commit autoupdate` is up-to-date
-      entry: tox -e precommit
-      language: system
-      pass_filenames: false
-      verbose: true
