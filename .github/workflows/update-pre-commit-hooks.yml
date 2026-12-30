@@ -6,14 +6,17 @@ on:
     - cron: "0 8 * * *"
 
 permissions:
-  contents: read # Required: checkout repositories
-  pull-requests: write # Required: create pull requests
+  contents: read
 
 jobs:
   update-pre-commit-hooks:
     runs-on: ubuntu-latest
+    outputs:
+      config: ${{ steps.update.outputs.config }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.14"
@@ -21,21 +24,38 @@ jobs:
         run: |
           pip install pre-commit tox
       - name: Update pre-commit hooks
+        id: update
         run: |
           pre-commit autoupdate
-      - name: Check for pre-commit config file changes
-        id: git_diff
+          config=$(jq -Rs . .pre-commit-config.yaml)
+          echo "config=$config" >> "$GITHUB_OUTPUT"
+      - name: Run tests if hooks changed
         run: |
-          echo "GIT_DIFF=$(git diff --exit-code 1> /dev/null; echo $?)" >> $GITHUB_OUTPUT
-      - name: Run tests
-        if: steps.git_diff.outputs.GIT_DIFF == 1
-        # We want to make sure that the new updates do not affect the code
-        run: |
-          make tests
+          if ! git diff --quiet -- .pre-commit-config.yaml; then
+            make tests
+          fi
+
+  # Keep write access separate from the job that runs the updated hooks.
+  create-pull-request:
+    needs: update-pre-commit-hooks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Restore the tested pre-commit config
+        env:
+          CONFIG: ${{ fromJSON(needs.update-pre-commit-hooks.outputs.config) }}
+        run: printf '%s' "$CONFIG" > .pre-commit-config.yaml
+      # With no changes, the action can still clean up a merged bot branch.
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          add-paths: .pre-commit-config.yaml
           commit-message: "build: Update pre-commit hooks"
           branch: "rstuf-bot/update-pre-commit-hooks"
           delete-branch: true
