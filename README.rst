@@ -191,16 +191,19 @@ Updating requirements files from Pipenv
   $ make requirements
 
 
-Managing Database migrations
+Managing database migrations
 ============================
 
-It is required when changing the RSTUF Worker Database Models
-`repository_service_tuf_worker/models/`
+Create an Alembic migration only when the database schema changes.
+You can add a helper method to a model without creating a migration.
 
-Updating the models requires a database migrations with Alembic.
-
-Use a clear update message with `M="Added field XYZ for Targets"`
+For example, if you add a column to a model in
+``repository_service_tuf_worker/models/``, run ``make db-migration`` and
+use ``M`` to describe the change.
 
 .. code:: shell
 
-  $ make db-migration M="update message"
+  $ make db-migration M="Add created_at column to rstuf_target_files"
+
+Review the generated migration in ``alembic/versions/`` and commit it
+with the model changes.
