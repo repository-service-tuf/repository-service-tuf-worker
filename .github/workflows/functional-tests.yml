@@ -70,7 +70,7 @@ jobs:
             ref: ${{ inputs.umbrella_branch }}
 
       - name: Deploy RSTUF with Worker container from source code
-        uses: isbang/compose-action@11beaa1c2dae4e8ed7b1665aa074723b6cecb0e4
+        uses: isbang/compose-action@e8592fde6da0e5061cc1e8db89fbcc18b927787d
         with:
           compose-file: ${{ inputs.docker_compose }}
         env:
@@ -96,7 +96,7 @@ jobs:
             ref: ${{ inputs.umbrella_branch }}
 
       - name: Deploy RSTUF with Worker container from source code
-        uses: isbang/compose-action@11beaa1c2dae4e8ed7b1665aa074723b6cecb0e4
+        uses: isbang/compose-action@e8592fde6da0e5061cc1e8db89fbcc18b927787d
         with:
           compose-file: ${{ inputs.docker_compose }}
         env:
@@ -125,7 +125,7 @@ jobs:
           ref: ${{ inputs.umbrella_branch }}
 
       - name: Deploy RSTUF with Worker container from source code
-        uses: isbang/compose-action@11beaa1c2dae4e8ed7b1665aa074723b6cecb0e4
+        uses: isbang/compose-action@e8592fde6da0e5061cc1e8db89fbcc18b927787d
         with:
           compose-file: ${{ inputs.docker_compose }}
         env:
