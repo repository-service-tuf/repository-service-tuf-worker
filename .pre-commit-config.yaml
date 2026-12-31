@@ -10,17 +10,17 @@ repos:
   - id: check-yaml
     files: '.github/'
 - repo: https://github.com/pycqa/flake8
-  rev: '7.3.0'
+  rev: '7.5.0'
   hooks:
   - id: flake8
     exclude: repository_service_tuf_worker/__init__.py|venv|.venv|setting.py|.git|.tox|dist|docs|/*lib/python*|/*egg|build|tools|alembic
 - repo: https://github.com/PyCQA/isort
-  rev: '8.0.1'
+  rev: '10.0.0b4'
   hooks:
   - id: isort
     args: [-l79, --profile, black, --check, --diff]
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: 'v0.11.5'
+  rev: 'v0.17.8'
   hooks:
   - id: ruff-format
     args: [--line-length=79, --check, --diff]
