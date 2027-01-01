@@ -78,7 +78,7 @@ RSTUF requires [PostgreSQL](https://www.postgresql.org)
 
 
 Scheme
-  - PostgreSQL: `postgresql://`
+  - PostgreSQL: `postgresql://` (uses `psycopg2` for both the worker and database migrations)
   - MySQL/MariaDB: `mysql+pymysql://` (not recommended for production)
 
 Example: `postgresql://mypgsql:5432`

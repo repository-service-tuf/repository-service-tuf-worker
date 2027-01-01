@@ -4,8 +4,11 @@
 # SPDX-License-Identifier: MIT
 import os
 import sys
+from typing import Optional
+from urllib.parse import ParseResult
 
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
 
 from repository_service_tuf_worker.models.targets import (  # noqa
@@ -17,6 +20,24 @@ from repository_service_tuf_worker.models.targets import (  # noqa
 from repository_service_tuf_worker.models.targets import (  # noqa
     schemas as targets_schema,
 )
+
+
+def build_db_url(
+    uri: ParseResult, username: Optional[str], password: Optional[str]
+) -> str:
+    """Build the database URL used by both the worker and Alembic."""
+    # SQLAlchemy 2.1 defaults to psycopg 3, but the worker ships psycopg2.
+    driver = uri.scheme
+    if driver == "postgresql":
+        driver = "postgresql+psycopg2"
+    return URL.create(
+        drivername=driver,
+        username=username,
+        password=password,
+        host=uri.hostname,
+        port=uri.port,
+        database=uri.path.lstrip("/") or None,
+    ).render_as_string(hide_password=False)
 
 
 def rstuf_db(db_server: str) -> Session:
