@@ -28,7 +28,6 @@ from securesystemslib.signer import (
     Signer,
     SigstoreKey,
 )
-from sqlalchemy.engine import URL
 from sqlalchemy.orm import scoped_session, sessionmaker
 from tuf.api.exceptions import (
     BadVersionNumberError,
@@ -58,6 +57,7 @@ from repository_service_tuf_worker import (  # noqa
 )
 from repository_service_tuf_worker.interfaces import IStorage
 from repository_service_tuf_worker.models import (
+    build_db_url,
     rstuf_db,
     targets_crud,
     targets_models,
@@ -287,26 +287,10 @@ class MetadataRepository:
                 except OSError as err:
                     logging.error(str(err))
                     raise err
-            url = URL.create(
-                drivername=uri.scheme,
-                username=db_user,
-                password=db_password,
-                host=uri.hostname,
-                port=uri.port,
-                database=uri.path.lstrip("/") or None,
-            )
-            db_uri = url.render_as_string(hide_password=False)
         else:
-            url = URL.create(
-                drivername=uri.scheme,
-                username=uri.username,
-                password=uri.password,
-                host=uri.hostname,
-                port=uri.port,
-                database=uri.path.lstrip("/") or None,
-            )
-            db_uri = url.render_as_string(hide_password=False)
+            db_user, db_password = uri.username, uri.password
 
+        db_uri = build_db_url(uri, db_user, db_password)
         settings.SQL = rstuf_db(db_uri)
         #
         # Backends

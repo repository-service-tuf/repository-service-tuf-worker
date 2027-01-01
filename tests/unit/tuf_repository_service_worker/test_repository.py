@@ -242,6 +242,27 @@ class TestMetadataRepository:
             pretend.call(fake_settings, {"key": "value"})
         ]
 
+    @pytest.mark.parametrize(
+        "scheme, expected_driver",
+        [
+            ("postgresql", "postgresql+psycopg2"),
+            ("postgresql+psycopg2", "postgresql+psycopg2"),
+            ("postgresql+psycopg", "postgresql+psycopg"),
+            ("mysql+pymysql", "mysql+pymysql"),
+        ],
+    )
+    def test_refresh_settings_db_driver(
+        self, test_repo, scheme, expected_driver
+    ):
+        test_repo._worker_settings.DB_SERVER = f"{scheme}://user@db:5432/repo"
+        test_repo._worker_settings.DB_USER = None
+
+        test_repo.refresh_settings()
+
+        assert repository.rstuf_db.calls[-1] == pretend.call(
+            f"{expected_driver}://user@db:5432/repo"
+        )
+
     def test_refresh_settings_with_sql_user_password(self, test_repo):
         test_repo._worker_settings.DB_SERVER = "postgresql://fake-sql:5433"
         test_repo._worker_settings.DB_USER = "psql"
@@ -253,7 +274,7 @@ class TestMetadataRepository:
 
         assert test_repo._worker_settings.SQL == fake_sql
         assert repository.rstuf_db.calls == [
-            pretend.call("postgresql://psql:psqlpass@fake-sql:5433")
+            pretend.call("postgresql+psycopg2://psql:psqlpass@fake-sql:5433")
         ]
 
     def test_refresh_settings_with_sql_user_password_special_chars(
@@ -270,7 +291,8 @@ class TestMetadataRepository:
         assert test_repo._worker_settings.SQL == fake_sql
         assert repository.rstuf_db.calls == [
             pretend.call(
-                "postgresql://psql:p%25ss%3Fw%5Erd%5D%21@fake-sql:5433"
+                "postgresql+psycopg2://psql:p%25ss%3Fw%5Erd%5D%21"
+                "@fake-sql:5433"
             )
         ]
 
@@ -290,7 +312,8 @@ class TestMetadataRepository:
         assert test_repo._worker_settings.SQL == fake_sql
         assert repository.rstuf_db.calls == [
             pretend.call(
-                "postgresql://psql:psqlpass@fake-sql:5433/db-custom-name"
+                "postgresql+psycopg2://psql:psqlpass@fake-sql:5433"
+                "/db-custom-name"
             )
         ]
 
@@ -338,7 +361,7 @@ class TestMetadataRepository:
 
         assert test_repo._worker_settings.SQL == fake_sql
         assert repository.rstuf_db.calls == [
-            pretend.call("postgresql://psql:psqlpass@fake-sql:5433")
+            pretend.call("postgresql+psycopg2://psql:psqlpass@fake-sql:5433")
         ]
 
     def test_refresh_settings_with_sql_user_password_secrets_OSError(

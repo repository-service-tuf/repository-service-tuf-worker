@@ -4,9 +4,9 @@ from logging.config import fileConfig
 from urllib.parse import urlparse
 
 from sqlalchemy import engine_from_config, pool
-from sqlalchemy.engine import URL
 
 from alembic import context
+from repository_service_tuf_worker.models import build_db_url, targets_models
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -42,26 +42,10 @@ elif db_user and db_password:
     if db_password.startswith("/run/secrets"):
         with open(db_password) as f:
             db_password = f.read().rstrip("\n")
-    url = URL.create(
-        drivername=uri.scheme,
-        username=db_user,
-        password=db_password,
-        host=uri.hostname,
-        port=uri.port,
-        database=uri.path.lstrip("/") or None,
-    )
-    sql_server_uri = url.render_as_string(hide_password=False)
 else:
-    url = URL.create(
-        drivername=uri.scheme,
-        username=uri.username,
-        password=uri.password,
-        host=uri.hostname,
-        port=uri.port,
-        database=uri.path.lstrip("/") or None,
-    )
-    sql_server_uri = url.render_as_string(hide_password=False)
+    db_user, db_password = uri.username, uri.password
 
+sql_server_uri = build_db_url(uri, db_user, db_password)
 config.set_main_option("sqlalchemy.url", sql_server_uri)
 
 # Interpret the config file for Python logging.ur
@@ -73,9 +57,7 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-from repository_service_tuf_worker.models.targets import models
-
-target_metadata = models.Base.metadata
+target_metadata = targets_models.Base.metadata
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
